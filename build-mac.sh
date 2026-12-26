@@ -26,6 +26,6 @@ iconutil -c icns -o "$app/Contents/Resources/mimo.icns" dist/mimo.iconset
 rm -rf dist/mimo.iconset
 
 sed "s/@VERSION@/$version/" res/Info.plist >"$app/Contents/Info.plist"
-cp LICENSE "$app/Contents/Resources/LICENSE"
+cp LICENSE "res/Mimo Clima.shortcut" "$app/Contents/Resources/"
 codesign --force --sign - "$app"
 echo "$app"

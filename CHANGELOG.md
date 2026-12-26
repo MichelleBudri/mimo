@@ -12,6 +12,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `--dados`, `--png` and `--esperar` options. Built with `build-mac.sh`.
   Widgets pause while other windows cover them.
 - `Fosco` option: frosted glass behind the panel on macOS, on by default in the `vidro` theme.
+- Weather widget on macOS, which reads Apple's weather through the Shortcuts app.
 
 ## [1.0.1] - 2026-12-03
 

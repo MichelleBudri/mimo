@@ -42,6 +42,7 @@ Um arquivo pequeno, sem instalação e sem nada rodando por trás.</p>
 | **Frases** | Uma frase por dia, por intervalo ou a cada clique, tirada de um arquivo seu |
 | **Atalhos** | Programas, pastas, arquivos e sites com o ícone de verdade; arraste para dentro |
 | **Foto** | Uma moldura para a foto que você escolher ou arrastar até ela |
+| **Clima** (só no Mac) | Temperatura, condição, máxima e mínima de onde você está; clique para abrir o app Clima da Apple |
 
 Cada widget pode ter tema, tamanho e transparência próprios, tudo pelo botão direito.
 
@@ -172,7 +173,7 @@ Não. Os widgets dormem até o conteúdo mudar, param com a tela apagada e rodam
 <details>
 <summary><strong>Ele se conecta à internet?</strong></summary>
 
-Não. O Mimo nunca faz requisições de rede. O widget de rede só lê os contadores das suas placas, e **Sobre o Mimo** apenas abre esta página no navegador.
+Não. O Mimo nunca faz requisições de rede. O widget de rede só lê os contadores das suas placas, o widget opcional de clima, no Mac, pede a previsão ao app Atalhos da Apple (quem acessa a internet e a sua localização é o Atalhos, não o Mimo), e **Sobre o Mimo** apenas abre esta página no navegador.
 </details>
 
 <details>

@@ -12,6 +12,9 @@ std::unique_ptr<Widget> MakeCountdown();
 std::unique_ptr<Widget> MakeQuotes();
 std::unique_ptr<Widget> MakeLauncher();
 std::unique_ptr<Widget> MakePicture();
+#ifdef __APPLE__
+std::unique_ptr<Widget> MakeWeather();
+#endif
 
 const std::vector<WidgetType>& WidgetTypes() {
     static const std::vector<WidgetType> types = {
@@ -26,6 +29,9 @@ const std::vector<WidgetType>& WidgetTypes() {
         {L"frases", L"quotes", L"Frases", L"Quotes", MakeQuotes},
         {L"atalhos", L"launcher", L"Atalhos", L"Shortcuts", MakeLauncher},
         {L"foto", L"picture", L"Foto", L"Photo", MakePicture},
+#ifdef __APPLE__
+        {L"clima", L"weather", L"Clima", L"Weather", MakeWeather},
+#endif
     };
     return types;
 }

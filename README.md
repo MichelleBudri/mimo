@@ -42,6 +42,7 @@ One small file, no installer and nothing running in the background.</p>
 | **Quotes** | One quote a day, on an interval or on every click, from a file of your own |
 | **Shortcuts** | Programs, folders, files and websites with their real icons; drag things in |
 | **Photo** | A frame for the photo you pick or drag onto it |
+| **Weather** (Mac only) | Temperature, conditions, high and low where you are; click to open Apple's Weather app |
 
 Every widget can have its own theme, size and opacity, all from the right-click menu.
 
@@ -174,7 +175,7 @@ No. Widgets sleep until their content changes, stop while the screen is off and 
 <details>
 <summary><strong>Does it connect to the internet?</strong></summary>
 
-No. Mimo never makes network requests. The network widget only reads your adapters' counters, and **About Mimo** just opens this page in your browser.
+No. Mimo never makes network requests. The network widget only reads your adapters' counters, the optional Weather widget on the Mac asks Apple's Shortcuts app for the weather (Shortcuts goes online and uses your location, not Mimo), and **About Mimo** just opens this page in your browser.
 </details>
 
 <details>

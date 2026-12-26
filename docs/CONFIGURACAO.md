@@ -68,6 +68,7 @@ Opções que todo widget aceita:
 | `frases` | `quotes` | Frases |
 | `atalhos` | `launcher` | Atalhos |
 | `foto` | `picture` | Foto |
+| `clima` | `weather` | Clima (só no Mac) |
 
 ### Relógio
 
@@ -176,6 +177,16 @@ Também dá para arrastar arquivos e pastas até o widget, ou usar o botão dire
 | `Ajuste` | `preencher` corta para encher a moldura; `conter` mostra a foto inteira | `preencher` |
 
 Arraste uma imagem até a moldura para trocar.
+
+### Clima
+
+Só no Mac. Lê o clima da Apple por um atalho chamado **Mimo Clima**. Na primeira vez, clique no widget, escolha **Adicionar Atalho**, rode-o uma vez no app Atalhos e permita o uso da localização.
+
+| Opção | O que faz | Padrão |
+|---|---|---|
+| `Titulo` | Nome mostrado no lugar da cidade | a cidade |
+
+Atualiza a cada 30 minutos enquanto está visível. Só a cidade aparece, e nada é gravado no disco. Clique no widget para abrir o app Clima.
 
 ## Temas
 

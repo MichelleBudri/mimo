@@ -70,6 +70,7 @@ Options every widget accepts:
 | `frases` | `quotes` | Quotes |
 | `atalhos` | `launcher` | Shortcuts |
 | `foto` | `picture` | Photo |
+| `clima` | `weather` | Weather (Mac only) |
 
 ### Clock
 
@@ -178,6 +179,16 @@ You can also drag files and folders onto the widget, or use the right-click menu
 | `Ajuste` | `preencher` (fill) crops to fill the frame; `conter` (contain) shows the whole photo | `preencher` |
 
 Drag an image onto the frame to change it.
+
+### Weather
+
+Mac only. Reads Apple's weather through a shortcut called **Mimo Clima**. The first time, click the widget, choose **Add Shortcut**, run it once in the Shortcuts app and allow it to use your location.
+
+| Option | What it does | Default |
+|---|---|---|
+| `Titulo` | Name shown in place of the city | the city |
+
+It refreshes every 30 minutes while visible. Only the city is shown, and nothing is saved to disk. Click the widget to open the Weather app.
 
 ## Themes
 
