@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <mach/mach.h>
 #include <net/if.h>
+#include <net/if_dl.h>
 #include <net/route.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
@@ -224,6 +225,13 @@ bool GetDiskFreeSpaceExW(const wchar_t* path, ULARGE_INTEGER* available, ULARGE_
 }
 
 bool GetSystemPowerStatus(SYSTEM_POWER_STATUS* ps) {
+    static SYSTEM_POWER_STATUS last;
+    static ULONGLONG readAt = 0;
+    ULONGLONG now = GetTickCount64();
+    if (readAt && now - readAt < 30000) {
+        *ps = last;
+        return true;
+    }
     *ps = {0, 128, 255};  // 128: no battery
     CFTypeRef info = IOPSCopyPowerSourcesInfo();
     if (!info) return false;
@@ -231,14 +239,16 @@ bool GetSystemPowerStatus(SYSTEM_POWER_STATUS* ps) {
     for (id source in sources) {
         NSDictionary* d = (__bridge NSDictionary*)IOPSGetPowerSourceDescription(info, (__bridge CFTypeRef)source);
         if (![d[@kIOPSTypeKey] isEqual:@kIOPSInternalBatteryType]) continue;
-        int now = [d[@kIOPSCurrentCapacityKey] intValue], full = [d[@kIOPSMaxCapacityKey] intValue];
+        int charge = [d[@kIOPSCurrentCapacityKey] intValue], full = [d[@kIOPSMaxCapacityKey] intValue];
         if (full <= 0) continue;
         ps->ACLineStatus = [d[@kIOPSIsChargingKey] boolValue] ? 1 : 0;
         ps->BatteryFlag = 0;
-        ps->BatteryLifePercent = static_cast<BYTE>(std::clamp(now * 100 / full, 0, 100));
+        ps->BatteryLifePercent = static_cast<BYTE>(std::clamp(charge * 100 / full, 0, 100));
         break;
     }
     CFRelease(info);
+    last = *ps;
+    readAt = now;
     return true;
 }
 
@@ -265,9 +275,10 @@ bool NetworkBytes(ULONG64& in, ULONG64& out) {
         if (!header->ifm_msglen) break;
         if (header->ifm_type == RTM_IFINFO2) {
             auto* row = reinterpret_cast<const if_msghdr2*>(header);
-            char name[IF_NAMESIZE] = {};
+            auto* link = reinterpret_cast<const sockaddr_dl*>(row + 1);
+            bool named = (row->ifm_addrs & RTA_IFP) && header->ifm_msglen >= sizeof(if_msghdr2) + sizeof(sockaddr_dl) && link->sdl_nlen > 2;
             // VPNs (utun) would count the same bytes twice
-            if ((row->ifm_flags & IFF_UP) && if_indextoname(row->ifm_index, name) && !strncmp(name, "en", 2)) {
+            if ((row->ifm_flags & IFF_UP) && named && !strncmp(link->sdl_data, "en", 2)) {
                 in += row->ifm_data.ifi_ibytes;
                 out += row->ifm_data.ifi_obytes;
             }

@@ -2,9 +2,11 @@
 #include "mac.h"
 
 #import <CoreServices/CoreServices.h>
+#import <IOSurface/IOSurfaceObjC.h>
 #import <ImageIO/ImageIO.h>
 #import <ServiceManagement/ServiceManagement.h>
 
+#include <malloc/malloc.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -14,6 +16,7 @@
 @interface MimoView : NSView
 @property(nonatomic) Widget* widget;
 @property(nonatomic) NSTimer* timer;
+@property(nonatomic) CFAbsoluteTime due;
 @end
 
 @interface MimoPanel : NSPanel
@@ -131,7 +134,10 @@ NSSize FrameSize(Widget& w) {
     return NSMakeSize(std::max(1.f, std::ceil(size.width * w.scale)), std::max(1.f, std::ceil(size.height * w.scale)));
 }
 
-void MoveWindow(Widget& w, NSSize size) { [Window(w) setFrame:Flip(NSMakeRect(w.x, w.y, size.width, size.height)) display:NO]; }
+void MoveWindow(Widget& w, NSSize size) {
+    NSRect frame = Flip(NSMakeRect(w.x, w.y, size.width, size.height));
+    if (!NSEqualRects(frame, Window(w).frame)) [Window(w) setFrame:frame display:NO];
+}
 
 void Render(Widget& w, CGContextRef cg) {
     ID2D1RenderTarget target{cg};
@@ -197,13 +203,49 @@ void UpdateFrost(Widget& w, NSSize size) {
     if (NSEqualRects(shape, panel.frostShape) && radius == panel.frostRadius) return;
     panel.frostShape = shape;
     panel.frostRadius = radius;
-    panel.frost.maskImage = [NSImage imageWithSize:size
-                                           flipped:NO
-                                    drawingHandler:^BOOL(NSRect) {
-                                        [NSColor.blackColor setFill];
-                                        [[NSBezierPath bezierPathWithRoundedRect:shape xRadius:radius yRadius:radius] fill];
-                                        return YES;
-                                    }];
+    bool circle = shape.origin.x > 0;
+    CGFloat side = std::ceil(radius) * 2 + 1;
+    NSRect corners = circle ? shape : NSMakeRect(0, 0, side, side);
+    NSImage* mask = [NSImage imageWithSize:circle ? size : corners.size
+                                   flipped:NO
+                            drawingHandler:^BOOL(NSRect) {
+                                [NSColor.blackColor setFill];
+                                [[NSBezierPath bezierPathWithRoundedRect:corners xRadius:radius yRadius:radius] fill];
+                                return YES;
+                            }];
+    if (!circle) {
+        CGFloat cap = std::ceil(radius);
+        mask.capInsets = NSEdgeInsetsMake(cap, cap, cap, cap);
+        mask.resizingMode = NSImageResizingModeStretch;
+    }
+    panel.frost.maskImage = mask;
+}
+
+// One buffer of the exact size, drawn by the CPU: a view's own backing keeps several on the GPU
+IOSurface* DrawSurface(Widget& w, NSSize size, CGFloat density) {
+    IOSurface* surface = [[IOSurface alloc] initWithProperties:@{
+        IOSurfacePropertyKeyWidth : @(std::lround(size.width * density)),
+        IOSurfacePropertyKeyHeight : @(std::lround(size.height * density)),
+        IOSurfacePropertyKeyBytesPerElement : @4,
+        IOSurfacePropertyKeyPixelFormat : @(static_cast<uint32_t>('BGRA')),
+    }];
+    if (!surface) return nil;
+    static const CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    static const CFTypeRef profile = CGColorSpaceCopyPropertyList(space);
+    IOSurfaceSetValue((__bridge IOSurfaceRef)surface, kIOSurfaceColorSpace, profile);
+    [surface lockWithOptions:0 seed:nil];
+    memset(surface.baseAddress, 0, static_cast<size_t>(surface.allocationSize));
+    CGContextRef cg = CGBitmapContextCreate(surface.baseAddress, static_cast<size_t>(surface.width), static_cast<size_t>(surface.height), 8,
+                                            static_cast<size_t>(surface.bytesPerRow), space,
+                                            static_cast<uint32_t>(kCGImageAlphaPremultipliedFirst) | static_cast<uint32_t>(kCGBitmapByteOrder32Host));
+    if (cg) {
+        CGContextTranslateCTM(cg, 0, static_cast<CGFloat>(surface.height));
+        CGContextScaleCTM(cg, density, -density);
+        Render(w, cg);
+        CGContextRelease(cg);
+    }
+    [surface unlockWithOptions:0 seed:nil];
+    return surface;
 }
 
 void Present(Widget& w) {
@@ -214,7 +256,7 @@ void Present(Widget& w) {
     w.y = static_cast<int>(std::clamp<CGFloat>(w.y, NSMinY(work), std::max(NSMinY(work), NSMaxY(work) - size.height)));
     MoveWindow(w, size);
     UpdateFrost(w, size);
-    Window(w).alphaValue = w.opacity;
+    if (Window(w).alphaValue != w.opacity) Window(w).alphaValue = w.opacity;
     View(w).needsDisplay = YES;
 }
 
@@ -232,8 +274,9 @@ void StopTimer(Widget& w) {
 void Schedule(Widget& w) {
     if (!w.hwnd) return;
     StopTimer(w);
-    if (!g_displayOn || g_hidden) return;
+    if (!g_displayOn || g_hidden || !(Window(w).occlusionState & NSWindowOcclusionStateVisible)) return;
     DWORD ms = w.NextUpdate();
+    View(w).due = ms == INFINITE ? INFINITY : CFAbsoluteTimeGetCurrent() + ms / 1000.0;
     if (ms == INFINITE) return;
     double seconds = std::max<DWORD>(ms, 50) / 1000.0;
     __weak MimoView* view = View(w);
@@ -251,9 +294,14 @@ void Schedule(Widget& w) {
     View(w).timer = timer;
 }
 
-void RefreshAll(bool tick) {
+void Resume(Widget& w) {
+    if (CFAbsoluteTimeGetCurrent() >= View(w).due) w.Tick();
+    Present(w);
+    Schedule(w);
+}
+
+void RefreshAll() {
     for (auto& w : g_widgets) {
-        if (tick) w->Tick();
         Present(*w);
         Schedule(*w);
     }
@@ -319,6 +367,9 @@ void CreateWindowFor(Widget& w) {
                                NSWindowCollectionBehaviorIgnoresCycle | NSWindowCollectionBehaviorFullScreenNone;
     MimoView* view = [[MimoView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
     view.widget = &w;
+    view.due = INFINITY;
+    view.wantsLayer = YES;
+    view.layerContentsRedrawPolicy = NSViewLayerContentsRedrawOnSetNeedsDisplay;
     view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     panel.view = view;
     [panel.contentView addSubview:view];
@@ -706,8 +757,15 @@ void Redraw(Widget& w) {
     return YES;
 }
 
-- (void)drawRect:(NSRect)rect {
-    if (self.widget) Render(*self.widget, NSGraphicsContext.currentContext.CGContext);
+- (BOOL)wantsUpdateLayer {
+    return YES;
+}
+
+- (void)updateLayer {
+    if (!self.widget) return;
+    CGFloat density = self.window.backingScaleFactor;
+    self.layer.contentsScale = density;
+    self.layer.contents = DrawSurface(*self.widget, self.bounds.size, density);
 }
 
 - (void)viewDidChangeBackingProperties {
@@ -808,7 +866,14 @@ void Redraw(Widget& w) {
 @implementation MimoApp
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(occlusionChanged:)
+                                               name:NSWindowDidChangeOcclusionStateNotification
+                                             object:nil];
     LoadWidgets();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        malloc_zone_pressure_relief(nullptr, 0);
+    });
     if (g_ini.Flag(L"Geral", L"Bandeja", true)) {
         g_tray = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
         g_tray.button.image = TrayImage();
@@ -829,7 +894,15 @@ void Redraw(Widget& w) {
 }
 
 - (void)applicationDidChangeScreenParameters:(NSNotification*)notification {
-    RefreshAll(false);
+    RefreshAll();
+}
+
+- (void)occlusionChanged:(NSNotification*)notification {
+    for (auto& w : g_widgets) {
+        if (Window(*w) != notification.object) continue;
+        if (Window(*w).occlusionState & NSWindowOcclusionStateVisible) Resume(*w);
+        else StopTimer(*w);
+    }
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)app hasVisibleWindows:(BOOL)visible {
@@ -853,14 +926,14 @@ void Redraw(Widget& w) {
 - (void)screenWoke {
     if (g_displayOn) return;
     g_displayOn = true;
-    RefreshAll(true);
+    for (auto& w : g_widgets) Resume(*w);
 }
 
 - (void)clockChanged {
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSTimeZone resetSystemTimeZone];
         tzset();
-        RefreshAll(false);
+        RefreshAll();
     });
 }
 

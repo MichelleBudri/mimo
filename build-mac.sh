@@ -12,7 +12,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist/mimo.iconset
 xcrun clang++ $(printf -- "-arch %s " $archs) -mmacosx-version-min=13.0 -std=c++17 -Os -fobjc-arc -fno-exceptions -fno-rtti \
     -Wall -Wextra -Wno-unused-parameter -Wl,-dead_strip \
     -o "$app/Contents/MacOS/mimo" src/mac/*.mm src/theme.cpp src/util.cpp src/widgets.cpp src/widgets/*.cpp \
-    -framework Cocoa -framework CoreText -framework CoreServices -framework ImageIO -framework IOKit \
+    -framework Cocoa -framework CoreText -framework CoreServices -framework ImageIO -framework IOKit -framework IOSurface \
     -framework ServiceManagement -framework UniformTypeIdentifiers
 strip -x "$app/Contents/MacOS/mimo"
 

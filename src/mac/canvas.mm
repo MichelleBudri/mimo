@@ -235,9 +235,20 @@ namespace mac {
 ID2D1Bitmap* FileIcon(const std::wstring& path) {
     NSString* file = FileUrl(path).path;
     if (![[NSFileManager defaultManager] fileExistsAtPath:file]) return nullptr;
-    NSRect r = NSMakeRect(0, 0, 128, 128);
-    CGImageRef image = [[[NSWorkspace sharedWorkspace] iconForFile:file] CGImageForProposedRect:&r context:nil hints:nil];
-    return image ? new ID2D1Bitmap{CGImageRetain(image), {44.f, 44.f}} : nullptr;
+    constexpr size_t kPixels = 132;
+    NSRect r = NSMakeRect(0, 0, kPixels, kPixels);
+    CGImageRef icon = [[[NSWorkspace sharedWorkspace] iconForFile:file] CGImageForProposedRect:&r context:nil hints:nil];
+    if (!icon) return nullptr;
+    // A copy at this size, so the larger versions of the icon can be freed
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef cg = CGBitmapContextCreate(nullptr, kPixels, kPixels, 8, 0, space, static_cast<uint32_t>(kCGImageAlphaPremultipliedLast));
+    CGColorSpaceRelease(space);
+    if (!cg) return nullptr;
+    CGContextSetInterpolationQuality(cg, kCGInterpolationHigh);
+    CGContextDrawImage(cg, r, icon);
+    CGImageRef image = CGBitmapContextCreateImage(cg);
+    CGContextRelease(cg);
+    return image ? new ID2D1Bitmap{image, {44.f, 44.f}} : nullptr;
 }
 
 bool ImageSize(const std::wstring& path, float& w, float& h) {
