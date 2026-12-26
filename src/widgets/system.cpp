@@ -139,9 +139,13 @@ private:
                              static_cast<float>(used / total)});
         }
         if (disk_) {
-            ULARGE_INTEGER freeBytes{}, totalBytes{};
+            ULARGE_INTEGER freeBytes;
+            ULARGE_INTEGER totalBytes;
+            freeBytes.QuadPart = 0;
+            totalBytes.QuadPart = 0;
             if (GetDiskFreeSpaceExW(drive_.c_str(), nullptr, &totalBytes, &freeBytes) && totalBytes.QuadPart) {
-                double total = totalBytes.QuadPart / kDiskGb, free = freeBytes.QuadPart / kDiskGb;
+                double total = totalBytes.QuadPart / kDiskGb;
+                double free = freeBytes.QuadPart / kDiskGb;
 #ifdef __APPLE__
                 std::wstring name = drive_ == kDrive ? T(L"Disco", L"Disk") : drive_.substr(drive_.find_last_of(L'/') + 1);
 #else
