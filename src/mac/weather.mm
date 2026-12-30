@@ -8,6 +8,8 @@ namespace {
 
 constexpr float kW = 270.f, kH = 156.f, kP = 18.f, kIcon = 56.f;
 constexpr ULONGLONG kMinute = 60000, kEvery = 30 * kMinute, kRetry = 5 * kMinute, kExpires = 180 * kMinute;
+constexpr ULONGLONG kFirstRetry = 15000;
+constexpr int kPatience = 4;  // right after login Shortcuts may not answer yet
 constexpr wchar_t kWeatherApp[] = L"/System/Applications/Weather.app";
 NSString* const kShortcut = @"Mimo Clima";
 
@@ -24,6 +26,7 @@ Report g_report;
 Status g_status = Status::Waiting;
 ULONGLONG g_readAt = 0, g_nextAt = 0;
 bool g_busy = false;
+int g_failures = 0;
 std::vector<Weather*> g_open;
 
 std::wstring Degrees(const std::wstring& s) {
@@ -258,11 +261,14 @@ void Finish(NSString* output, bool installed) {
         g_report = report;
         g_status = Status::Ready;
         g_readAt = now;
+        g_failures = 0;
         g_nextAt = now + kEvery;
     } else {
+        g_failures = std::min(g_failures + 1, 10);
         if (!installed) g_status = Status::Missing;
-        else if (g_status != Status::Ready || now - g_readAt > kExpires) g_status = Status::Failed;
-        g_nextAt = now + kRetry;
+        else if (g_status == Status::Ready ? now - g_readAt > kExpires : g_status != Status::Waiting || g_failures >= kPatience)
+            g_status = Status::Failed;
+        g_nextAt = now + std::min(kRetry, kFirstRetry << (g_failures - 1));
     }
     for (Weather* w : g_open) app::Redraw(*w);
 }
